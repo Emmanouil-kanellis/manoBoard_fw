@@ -1,0 +1,5 @@
+r
+loadfile @BINARY@
+r
+g
+exit
