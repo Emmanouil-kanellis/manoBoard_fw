@@ -10,8 +10,9 @@
 
 
 static matrix_row_t raw[MATRIX_ROWS];
+static matrix_row_t previous[MATRIX_ROWS];
 static matrix_row_t cooked[MATRIX_ROWS];
-static matrix_row_t prev_cooked[MATRIX_ROWS];
+
 
 static const char keymap[MATRIX_ROWS][MATRIX_COLS] = {
     { 'A', 'B', 'C' },
@@ -61,8 +62,42 @@ static void gpio_setup(void)
     gpio_set_output_options(GPIOA, GPIO_OTYPE_PP, GPIO_OSPEED_2MHZ, GPIO4);
 }
 
+
+void process_keys(matrix_row_t cooked[])
+{
+    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+
+        matrix_row_t changed =
+            cooked[row] ^ previous[row];
+
+        while (changed) {
+
+            uint8_t col =
+                __builtin_ctz((unsigned int)changed);
+
+            matrix_row_t mask =
+                (matrix_row_t)1U << col;
+
+            if (cooked[row] & mask) {
+                uart_write("P ");
+            } else {
+                uart_write("R ");
+            }
+
+            uart_write_byte(keymap[row][col]);
+            uart_write("\n");
+
+            changed &= (matrix_row_t)(changed - 1U);
+        }
+
+        previous[row] = cooked[row];
+    }
+}
+
 int main(void)
 {
+    uint32_t last_scan = 0;
+
     /* Set system clock.
        This is a common, safe choice for F446 (84 MHz core).
        (You can change to 180MHz later, but keep SysTick reload correct.) */
@@ -73,40 +108,23 @@ int main(void)
     uart_init();
     
     memset(cooked, 0, sizeof(cooked));
-    memset(prev_cooked, 0, sizeof(prev_cooked));
+    
     debounce_init();
+    last_scan = timer_read_ms();
     while (1) {
-        
-        bool change = false;
-        matrix_scan(raw);
-        change = debounce(raw,cooked);
-            
-        if (change) {
-            for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
 
-                matrix_row_t changed = cooked[row] ^ prev_cooked[row];
+        uint32_t now = timer_read_ms();
 
-                if (changed) {
-                    uint8_t col = __builtin_ctz(changed);
-                    matrix_row_t mask = (matrix_row_t)1U << col;
-
-                    char key = keymap[row][col];
-
-                    if (cooked[row] & mask) {
-                        uart_write("P ");
-                        uart_write_byte((uint8_t)key);
-                        uart_write("\n");
-                    } else {
-                        uart_write("R ");
-                        uart_write_byte((uint8_t)key);
-                        uart_write("\n");
-                    }
-
-                        changed &= changed - 1;
-                }
-                prev_cooked[row] = cooked[row];
-            }
-            
+        if (now == last_scan) {
+            continue;
         }
-    } 
+
+        last_scan = now;
+
+        matrix_scan(raw);
+
+        if (debounce(raw, cooked)) {
+            process_keys(cooked);
+        }
+    }
 }

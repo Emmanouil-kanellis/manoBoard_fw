@@ -1,88 +1,84 @@
 #include <string.h>
 #include <stdbool.h>
 #include <stdint.h>
+
 #include "debounce.h"
 
-#define ROW_NO (3U)
-#define COL_NO (3U)
-
-#define DEBOUNCE_TIMER 5U
+#define DEBOUNCE_MS 5
 
 typedef enum {
-    DB_RELEASED = 0,
-    DB_EAGER_PRESSED,
-    DB_PRESSED,
-    DB_DEFER_RELEASE,
-} debounce_state_t;
+    KEY_RELEASED,
+    KEY_PRESSED,
+    KEY_RELEASE_PENDING
+} key_state_t;
 
 typedef struct {
-    debounce_state_t state;
+    key_state_t state;
     uint8_t timer;
-} debounce_counter_t;
+} debounce_key_t;
 
-static debounce_counter_t db_counter[ROW_NO][COL_NO];
+static debounce_key_t keys[MATRIX_ROWS][MATRIX_COLS];
 
 void debounce_init(void)
 {
-    memset(db_counter, 0, sizeof(db_counter));
+    memset(keys, 0, sizeof(keys));
 }
-
-bool debounce(matrix_row_t raw[], matrix_row_t cooked[])
+bool debounce(matrix_row_t *raw, matrix_row_t *cooked)
 {
-    bool any_change = false;
+    bool changed = false;
 
-    for (uint8_t row = 0; row < ROW_NO; row++) {
-        for (uint8_t col = 0; col < COL_NO; col++) {
+    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+        for (uint8_t col = 0; col < MATRIX_COLS; col++) {
 
             matrix_row_t mask = (matrix_row_t)1U << col;
-            bool raw_key = (raw[row] & mask) != 0U;
+            bool raw_pressed = (raw[row] & mask) != 0;
 
-            switch (db_counter[row][col].state)
-            {
-            case DB_RELEASED:
-                if (raw_key) {
-                    cooked[row] |= mask;   // external state changed
-                    db_counter[row][col].state = DB_EAGER_PRESSED;
-                    db_counter[row][col].timer = DEBOUNCE_TIMER;
-                    any_change = true;
+            debounce_key_t *key = &keys[row][col];
+
+            switch (key->state) {
+
+            case KEY_RELEASED:
+
+                if (raw_pressed) {
+                    /* Eager press */
+                    cooked[row] |= mask;
+                    key->state = KEY_PRESSED;
+
+                    changed = true;
                 }
+
                 break;
 
-            case DB_EAGER_PRESSED:
-                if (!raw_key) {
-                    cooked[row] &= (matrix_row_t)~mask;   // cancel false press
-                    db_counter[row][col].state = DB_RELEASED;
-                    db_counter[row][col].timer = 0U;
-                    any_change = true;
-                } else if (db_counter[row][col].timer > 0U) {
-                    db_counter[row][col].timer--;
-                } else {
-                    db_counter[row][col].state = DB_PRESSED;
+            case KEY_PRESSED:
+
+                if (!raw_pressed) {
+                    key->state = KEY_RELEASE_PENDING;
+                    key->timer = 0;
                 }
+
                 break;
 
-            case DB_PRESSED:
-                if (!raw_key) {
-                    db_counter[row][col].state = DB_DEFER_RELEASE;
-                    db_counter[row][col].timer = DEBOUNCE_TIMER;
-                }
-                break;
+            case KEY_RELEASE_PENDING:
 
-            case DB_DEFER_RELEASE:
-                if (raw_key) {
-                    db_counter[row][col].state = DB_PRESSED;
-                    db_counter[row][col].timer = 0U;
-                } else if (db_counter[row][col].timer > 0U) {
-                    db_counter[row][col].timer--;
-                } else {
-                    cooked[row] &= (matrix_row_t)~mask;   // external state changed
-                    db_counter[row][col].state = DB_RELEASED;
-                    any_change = true;
+                if (raw_pressed) {
+                    key->state = KEY_PRESSED;
+                    key->timer = 0;
                 }
+                else {
+                    key->timer++;
+
+                    if (key->timer >= DEBOUNCE_MS) {
+                        cooked[row] &= (matrix_row_t)~mask;
+                        key->state = KEY_RELEASED;
+                        key->timer = 0;
+                        changed = true;
+                    }
+                }
+
                 break;
             }
         }
     }
 
-    return any_change;
+    return changed;
 }

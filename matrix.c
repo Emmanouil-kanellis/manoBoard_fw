@@ -11,6 +11,8 @@
 #define COL_MASK    0x07U
 #define COL_SHIFT   3U
 
+static const uint16_t rows[MATRIX_ROWS] = { ROW0, ROW1, ROW2 };
+
 static inline void short_delay(void)
 {
     for (volatile uint32_t i = 0; i < 10U; i++) {
@@ -18,10 +20,8 @@ static inline void short_delay(void)
     }
 }
 
-void matrix_scan(matrix_row_t raw[MATRIX_ROWS])
+void matrix_scan(matrix_row_t *raw)
 {
-    const uint16_t rows[MATRIX_ROWS] = { ROW0, ROW1, ROW2 };
-
     for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
         gpio_port_set_reset(GPIOB, (ROW_MASK << 16) | rows[r]);
         short_delay();

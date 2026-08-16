@@ -5,6 +5,6 @@
 #include "matrix.h"
 
 void debounce_init(void);
-bool debounce(matrix_row_t raw[], matrix_row_t cooked[]);
+bool debounce(matrix_row_t *raw, matrix_row_t *cooked);
 
 #endif

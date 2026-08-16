@@ -8,6 +8,6 @@
 
 
 typedef uint8_t matrix_row_t;
-void matrix_scan(matrix_row_t raw[]);
+void matrix_scan(matrix_row_t *raw);
 
 #endif

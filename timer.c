@@ -33,6 +33,6 @@ void delay_ms(uint32_t ms)
     }
 }
 
-uint32_t timer_read_fast(void){
+uint32_t timer_read_ms(void){
     return ms_ticks;
 }

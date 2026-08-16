@@ -9,7 +9,7 @@
 
 void systick_setup_1ms(void);
 void delay_ms(uint32_t);
-uint32_t timer_read_fast(void);
+uint32_t timer_read_ms(void);
 
 
 #endif
